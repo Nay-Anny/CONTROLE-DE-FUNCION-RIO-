@@ -16,15 +16,63 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Criar app
+      - name: Ajustar PDF e WhatsApp
         run: |
           mkdir www && cp index.html www/
+          python3 - <<'PY'
+          p = "www/index.html"
+          s = open(p, encoding="utf-8").read()
+          if "const NATIVO" in s:
+              print("ja ajustado")
+          else:
+              H = r'''/* ---- APK (Capacitor): salvar e compartilhar PDF de verdade ---- */
+          const NATIVO = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+          function plug(n){ const C = window.Capacitor; return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); }
+          function pdfBase64(){ return pdfAtual.dataUri.split(',')[1]; }
+          async function enviarNativo(texto){
+            try {
+              const r = await plug('Filesystem').writeFile({path: pdfAtual.nome, data: pdfBase64(), directory: 'CACHE'});
+              await plug('Share').share({title: pdfAtual.nome, text: texto || '', url: r.uri, dialogTitle: 'Enviar PDF'});
+              return true;
+            } catch (e) {
+              const m = String((e && (e.message || e)) || '').toLowerCase();
+              if (m.includes('cancel')) return true;
+              toast('Não consegui abrir o compartilhar: ' + ((e && e.message) || e), 5000);
+              return false;
+            }
+          }
+          async function baixarNativo(){
+            try { await plug('Filesystem').requestPermissions(); } catch (e) {}
+            try {
+              await plug('Filesystem').writeFile({path: 'ControleFuncionarios/' + pdfAtual.nome, data: pdfBase64(), directory: 'DOCUMENTS', recursive: true});
+              toast('PDF salvo em Documentos/ControleFuncionarios', 4500);
+            } catch (e) {
+              await enviarNativo();
+            }
+          }
+          '''
+              def rep(a, b):
+                  global s
+                  if s.count(a) != 1:
+                      print("AVISO: trecho nao encontrado:", a[:40])
+                      return
+                  s = s.replace(a, b)
+              rep("const ehCelular = () =>", H + "const ehCelular = () =>")
+              rep("function baixarDireto(){\n", "function baixarDireto(){\n  if (NATIVO) { baixarNativo(); return; }\n")
+              rep("async function baixarPDF(){\n  if (!pdfAtual) return;\n", "async function baixarPDF(){\n  if (!pdfAtual) return;\n  if (NATIVO) { await baixarNativo(); return; }\n")
+              rep("async function compartilharPDF(){\n  if (!pdfAtual) return false;\n", "async function compartilharPDF(){\n  if (!pdfAtual) return false;\n  if (NATIVO) return await enviarNativo('Controle de Funcionários');\n")
+              rep("  const fallback=()=>{baixarPDF();", "  if(NATIVO){enviarNativo(msg).then(ok=>{if(!ok)window.location.href='https://wa.me/'+tel+'?text='+encodeURIComponent(msg);});return;}\n  const fallback=()=>{baixarPDF();")
+              open(p, "w", encoding="utf-8").write(s)
+              print("ajustado")
+          PY
+      - name: Criar app
+        run: |
           npm init -y
-          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
           npx cap init "Controle de Funcionario" com.nrsystems.funcionarios --web-dir www
           npx cap add android
           npx cap sync android
-          sed -i 's#</manifest>#<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/></manifest>#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/></manifest>#' android/app/src/main/AndroidManifest.xml
       - name: Criar ícone
         run: |
           pip install pillow
@@ -87,12 +135,12 @@ jobs:
       - name: Gerar APK
         run: |
           mkdir -p ~/.gradle
-          cat > ~/.gradle/init.gradle <<'EOF'
+          cat > ~/.gradle/init.gradle <<'EOF2'
           allprojects {
             buildscript { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }
             repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
           }
-          EOF
+          EOF2
           cd android
           chmod +x gradlew
           ok=0
