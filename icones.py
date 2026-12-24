@@ -70,4 +70,10 @@ troca();
 new MutationObserver(troca).observe(document.body,{childList:true,subtree:true,characterData:true});
 })();
 </script>
-<style>.ic.lucro{widt
+<style>.ic.lucro{width:30px;height:30px;background:linear-gradient(160deg,#34343a,#0b0b0d);box-shadow:inset 0 0 0 1px #ffc928,0 3px 8px #0009}.ic.lucro svg{width:74%;height:74%}</style>
+'''
+i = s.rfind("</body>")
+if "ic lucro" not in s and i >= 0:
+    s = s[:i] + BLOCO + s[i:]
+    open(p, "w", encoding="utf-8").write(s)
+    print("icones ok")
